@@ -10,50 +10,66 @@
 <body>
 <div class="aurora" aria-hidden="true"></div>
 
-<header class="hero">
-  <div class="hero-left">
-    <div class="hero-title"><span class="pulse"></span><h1>AIKnow</h1></div>
-    <p class="hero-sub">分区知识库 · 证据检索</p>
-    <p class="hero-tip" id="heroTip">分区隔离，检索默认不串区</p>
-  </div>
-  <div class="hero-right">
-    <div class="stats" id="stats"></div>
-    <button id="reindex" type="button" class="btn ghost">重新索引</button>
-  </div>
-</header>
+<div class="page">
+  <header class="hero">
+    <div class="hero-left">
+      <div class="hero-title"><h1>AIKnow</h1><span class="pulse"></span></div>
+      <p class="hero-sub" id="heroSub">个人知识库 · 分区检索</p>
+      <p class="hero-tip" id="heroTip">分区隔离，检索默认不串区</p>
+    </div>
+    <div class="hero-right">
+      <div class="stats" id="stats"></div>
+      <button id="reindex" type="button" class="btn ghost">重新索引</button>
+    </div>
+  </header>
 
-<section class="search-shell">
-  <form id="searchform" class="searchbar">
-    <span class="kbd" aria-hidden="true">/</span>
-    <input id="q" type="search" placeholder="问一句话，只在选中的分区里找证据" autocomplete="off" autofocus>
-    <label class="switch" title="默认只查当前分区">
-      <input type="checkbox" id="cross">
-      <span class="track"><span class="knob"></span></span>
-      <span class="label">跨区</span>
-    </label>
-    <input id="since" class="date" type="date" title="只看该日期之后的文档">
-    <button type="submit" class="btn primary">检索</button>
-  </form>
-</section>
-
-<main class="layout">
-  <aside class="rail">
-    <div class="rail-head">分区<span id="zoneCount"></span></div>
-    <div class="zones" id="zones"></div>
-    <div class="rail-foot">文件放 <span class="mono">kb/&lt;zone&gt;/</span> 后点重新索引</div>
-  </aside>
-  <section class="results">
-    <div id="status" class="status"></div>
-    <div id="hits" class="hits"></div>
-    <div id="empty" class="empty" hidden></div>
+  <section class="bar">
+    <form id="searchform" class="searchbar">
+      <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path></svg>
+      <input id="q" type="search" placeholder="问一句话，只在选中的分区里找证据" autocomplete="off" autofocus>
+      <label class="switch" title="默认只查当前分区">
+        <input type="checkbox" id="cross">
+        <span class="track"><span class="knob"></span></span>
+        <span class="label">跨区</span>
+      </label>
+      <input id="since" class="date" type="date" title="只看该日期之后的文档">
+      <button type="submit" class="btn primary">检索</button>
+    </form>
   </section>
-</main>
+
+  <main class="layout">
+    <aside class="pack rail">
+      <div class="pack-head">
+        <span class="pack-dot"></span><span class="pack-title">分区</span>
+        <span class="pack-count" id="zoneCount">-</span>
+      </div>
+      <div class="zones" id="zones"></div>
+      <div class="dist" id="dist"></div>
+      <div class="pack-foot">文件放 <span class="mono">kb/&lt;zone&gt;/</span> 后点重新索引</div>
+    </aside>
+
+    <section class="pack results">
+      <div class="pack-head">
+        <span class="pack-dot"></span><span class="pack-title">检索结果</span>
+        <span class="pack-count" id="resultCount">-</span>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="hits" class="hits"></div>
+      <div id="empty" class="empty" hidden></div>
+    </section>
+  </main>
+
+  <footer class="foot" id="foot">AIKnow · 阶段 1 · 只给证据与出处，不做生成式回答</footer>
+</div>
 
 <div id="drawer" class="drawer" hidden>
   <div class="drawer-mask" id="drawerMask"></div>
   <aside class="drawer-panel">
     <div class="drawer-head">
-      <span class="drawer-kicker">原文</span>
+      <div class="drawer-meta">
+        <div class="drawer-kicker">原文</div>
+        <div class="drawer-title" id="drawerTitle"></div>
+      </div>
       <button id="closeDrawer" type="button" class="btn ghost tiny">关闭</button>
     </div>
     <div class="drawer-body" id="drawerBody"></div>

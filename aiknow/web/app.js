@@ -4,12 +4,17 @@ const state = { zones: [], zone: null, cross: false, q: '' };
 
 const $ = function (id) { return document.getElementById(id); };
 
-const PALETTE = ['#6ea8ff', '#b78bff', '#5fe0a8', '#ffb86b', '#ff8b8b', '#66d9e8'];
+const PALETTE = ['#6ea8ff', '#b78bff', '#5fe0a8', '#ffb86b', '#ff8f8f', '#66d9e8'];
 const FIXED = { life: '#5fe0a8', work: '#6ea8ff', study: '#b78bff', home: '#ffb86b' };
+const GLYPH = { life: '生', work: '工', study: '学', home: '家' };
 
 function accentOf(zoneId) {
   const idx = state.zones.findIndex(function (z) { return z.id === zoneId; });
   return FIXED[zoneId] || PALETTE[(idx < 0 ? 0 : idx) % PALETTE.length];
+}
+
+function glyphOf(zoneId, zoneName) {
+  return GLYPH[zoneId] || (zoneName || zoneId || '·').slice(0, 1);
 }
 
 async function api(path, options) {
@@ -53,12 +58,17 @@ function mark(text, q) {
   }
 }
 
-function snippet(text, q) {
+function snippetOf(text, q) {
   const t = terms(q)[0] || '';
   const idx = t ? text.toLowerCase().indexOf(t.toLowerCase()) : -1;
-  const start = idx > 120 ? idx - 100 : 0;
-  const piece = text.slice(start, start + 280);
-  return (start > 0 ? '…' : '') + piece + (start + 280 < text.length ? '…' : '');
+  const start = idx > 100 ? idx - 80 : 0;
+  const piece = text.slice(start, start + 300);
+  return (start > 0 ? '…' : '') + piece + (start + 300 < text.length ? '…' : '');
+}
+
+function shortPath(p) {
+  const parts = String(p || '').split('/').filter(Boolean);
+  return parts.slice(-3).join('/');
 }
 
 function setStatus(text, isError) {
@@ -70,18 +80,36 @@ function setStatus(text, isError) {
 function renderStats() {
   const docs = state.zones.reduce(function (a, z) { return a + z.documents; }, 0);
   const chunks = state.zones.reduce(function (a, z) { return a + z.chunks; }, 0);
-  const rows = [
-    ['分区', state.zones.length],
-    ['文档', docs],
-    ['切块', chunks]
-  ];
+  const rows = [['分区', state.zones.length], ['文档', docs], ['切块', chunks]];
   $('stats').innerHTML = rows.map(function (r) {
     return '<div class="chip"><i class="dot"></i><span>' + r[0] + '</span><b>' + r[1] + '</b></div>';
   }).join('');
   $('zoneCount').textContent = state.zones.length + ' 个';
+  renderDist();
   const names = state.zones.map(function (z) { return z.name; }).join(' / ');
-  const tip = document.getElementById('heroTip');
-  if (tip && names) tip.textContent = names + ' 隔离，检索默认不串区';
+  if (names) $('heroTip').textContent = names + ' 隔离，检索默认不串区';
+  $('heroSub').textContent = '个人知识库 · 分区检索 · ' + docs + ' 篇 / ' + chunks + ' 块';
+}
+
+function renderDist() {
+  const box = $('dist');
+  if (!box) return;
+  const total = state.zones.reduce(function (a, z) { return a + z.documents; }, 0);
+  if (!total) {
+    box.innerHTML = '';
+    return;
+  }
+  const segs = state.zones.map(function (z) {
+    if (!z.documents) return '';
+    return '<span class="dist-seg" style="flex:' + z.documents + ';background:'
+      + accentOf(z.id) + '"></span>';
+  }).join('');
+  const legend = state.zones.map(function (z) {
+    return '<span><i style="background:' + accentOf(z.id) + '"></i>' + esc(z.name)
+      + ' ' + z.documents + '</span>';
+  }).join('');
+  box.innerHTML = '<div class="dist-bar">' + segs + '</div>'
+    + '<div class="dist-legend">' + legend + '</div>';
 }
 
 function renderZones() {
@@ -91,7 +119,8 @@ function renderZones() {
     const div = document.createElement('div');
     div.className = 'zone' + (zone.id === state.zone ? ' active' : '') + (zone.documents ? '' : ' is-empty');
     div.style.setProperty('--accent', accentOf(zone.id));
-    div.innerHTML = '<div class="zone-top">'
+    div.innerHTML = '<div class="zone-row">'
+      + '<span class="zone-tile">' + esc(glyphOf(zone.id, zone.name)) + '</span>'
       + '<span class="zone-name">' + esc(zone.name) + '</span>'
       + '<span class="zone-count">' + zone.documents + ' 篇</span>'
       + '</div>'
@@ -138,11 +167,10 @@ function renderPlaceholder() {
   ];
   el.hidden = false;
   el.innerHTML = '<h3>输入一句话，从分区里捞证据</h3>'
-    + '<div>结果只给原文片段和出处，不做生成式回答；点任意一条右侧展开整篇原文。</div>'
+    + '<div>结果只给原文片段和出处；点任意一条，右侧展开整篇原文。</div>'
     + '<div class="examples">'
     + examples.map(function (q) { return '<button type="button" class="example">' + esc(q) + '</button>'; }).join('')
     + '</div>'
-    + '<div class="hint">回车检索 · 按 / 聚焦搜索框 · Esc 关闭原文 · 跨区默认关闭</div>'
     + '<div class="features">'
     + features.map(function (f, i) {
       return '<div class="feature" style="--accent: ' + PALETTE[i % PALETTE.length] + '">'
@@ -150,7 +178,8 @@ function renderPlaceholder() {
         + '<div class="feature-desc">' + f[1] + '</div>'
         + '</div>';
     }).join('')
-    + '</div>';
+    + '</div>'
+    + '<div class="hint">回车检索 · 按 / 聚焦搜索框 · Esc 关闭原文 · 跨区默认关闭</div>';
   Array.prototype.forEach.call(el.querySelectorAll('.example'), function (btn) {
     btn.addEventListener('click', function () {
       $('q').value = btn.textContent;
@@ -163,6 +192,8 @@ function renderHits(data) {
   const list = $('hits');
   list.innerHTML = '';
   const el = $('empty');
+  $('resultCount').textContent = data.count + ' 条';
+  $('resultCount').classList.remove('is-idle');
   if (!data.hits.length) {
     state.q = data.query;
     el.hidden = false;
@@ -173,26 +204,32 @@ function renderHits(data) {
   }
   el.hidden = true;
   data.hits.forEach(function (hit, i) {
+    const isTable = hit.kind === 'table';
     const card = document.createElement('article');
-    card.className = 'hit' + (hit.kind === 'table' ? ' is-table' : '');
+    card.className = 'hit' + (isTable ? ' is-table' : '');
     card.style.setProperty('--accent', accentOf(hit.zone));
     card.style.setProperty('--i', String(i));
-    const path = hit.heading_path && hit.heading_path.length
-      ? hit.source + '  ›  ' + hit.heading_path.join(' › ')
-      : hit.source;
-    card.innerHTML = '<div class="row1">'
-      + '<span class="score">' + (i + 1) + ' · ' + hit.score.toFixed(3) + '</span>'
-      + '<span class="zone-tag">' + esc(hit.zone_name) + '</span>'
-      + '<span class="kind">' + esc(hit.kind === 'table' ? '表格' : '正文') + '</span>'
-      + '<span>' + esc(hit.date || '') + '</span>'
+    const full = hit.source + (hit.heading_path && hit.heading_path.length
+      ? '  ›  ' + hit.heading_path.join(' › ')
+      : '');
+    card.innerHTML = '<div class="hit-head">'
+      + '<span class="hit-tile">' + (isTable ? '表' : '文') + '</span>'
+      + '<div class="hit-main">'
+      + '<div class="hit-title">' + esc(hit.title || '（无标题）') + '</div>'
+      + '<div class="hit-path" title="' + esc(full) + '">' + esc(shortPath(full)) + '</div>'
       + '</div>'
-      + '<div class="title">' + esc(hit.title || '（无标题）') + '</div>'
-      + '<div class="path">' + esc(path) + '</div>'
-      + '<div class="snippet">' + mark(snippet(hit.text, data.query), data.query) + '</div>';
+      + '<span class="hit-score">' + hit.score.toFixed(2) + '</span>'
+      + '</div>'
+      + '<div class="hit-snippet">' + mark(snippetOf(hit.text, data.query), data.query) + '</div>'
+      + '<div class="hit-foot">'
+      + '<span class="tag">' + esc(hit.zone_name) + '</span>'
+      + '<span>' + esc(hit.date || '') + '</span>'
+      + '<span>#' + (i + 1) + '</span>'
+      + '</div>';
     card.addEventListener('click', function () { openDoc(hit.zone, hit.doc_id); });
     list.appendChild(card);
   });
-  setStatus(data.hits.length + ' 条结果 · 跨区' + (state.cross ? '开' : '关') + ' · ' + data.query);
+  setStatus('跨区' + (state.cross ? '开' : '关') + ' · ' + data.query);
 }
 
 async function runSearch() {
@@ -200,6 +237,8 @@ async function runSearch() {
   state.q = q;
   if (!q) {
     $('hits').innerHTML = '';
+    $('resultCount').textContent = '待检索';
+    $('resultCount').classList.add('is-idle');
     renderPlaceholder();
     return;
   }
@@ -230,10 +269,10 @@ async function openDoc(zone, docId) {
   drawer.hidden = false;
   try {
     const doc = await api('/api/doc?zone=' + encodeURIComponent(zone) + '&doc_id=' + encodeURIComponent(docId));
-    body.innerHTML = '<h2>' + esc(doc.title || '（无标题）') + '</h2>'
-      + '<div class="path">' + esc(doc.path) + '</div>'
+    $('drawerTitle').textContent = doc.title || '（无标题）';
+    body.innerHTML = '<div class="path">' + esc(doc.path) + '</div>'
       + '<div class="path">' + esc(doc.zone + ' · ' + (doc.date || '') + ' · ' + (doc.backend || '')) + '</div>'
-      + '<pre>' + mark(doc.text.slice(0, 8000), state.q) + '</pre>';
+      + '<pre>' + mark(doc.text.slice(0, 9000), state.q) + '</pre>';
   } catch (err) {
     body.innerHTML = '<div class="status error">' + esc(err.message) + '</div>';
   }
@@ -247,6 +286,8 @@ async function loadZones() {
     state.zone = (withDocs || state.zones[0] || {}).id || null;
   }
   renderZones();
+  $('resultCount').textContent = '待检索';
+  $('resultCount').classList.add('is-idle');
   renderPlaceholder();
 }
 
