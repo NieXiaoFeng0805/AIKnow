@@ -4,6 +4,7 @@
 
 | 文件 | 内容 | 状态 |
 |---|---|---|
+| `positioning.md` | **定位（当前）**：共享底座 + 分区即模式；给谁用、要什么产物、顺序与停损线 | 草案 |
 | `design-v3.md` | **方案总纲（当前）**：分区模型、来源适配、数据模型、API 抽取、区内检索、按区评测、阶段 1 清单 | **已冻结** |
 | `design-v2.md` | 上一版：三层图 + 三模式查询 | 已被 v3 取代（community/global 砍掉） |
 | `parsing-benchmark.md` | 解析后端实测（pymupdf vs docling） | 已定 |
@@ -20,4 +21,4 @@
 
 ## 阅读顺序
 
-`design-v3.md` → `decision/0003` → `decision/0001` → `decision/0002` → `parsing-benchmark.md`
+`positioning.md` → `design-v3.md` → `decision/0003` → `decision/0001` → `decision/0002` → `parsing-benchmark.md`
