@@ -35,7 +35,7 @@ def _make_document(
             break
     st = path.stat()
     return Document(
-        doc_id=doc_id_for(zone_id, path, text),
+        doc_id=doc_id_for(zone_id, path),
         path=str(path),
         title=title,
         text=text,

@@ -9,3 +9,6 @@ data/parsed/
 data/index/
 .DS_Store
 *.log
+data/index.db
+*.db-wal
+*.db-shm

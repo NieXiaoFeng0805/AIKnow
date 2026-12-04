@@ -10,7 +10,9 @@ import sys
 from pathlib import Path
 
 from ingest.zones import DEFAULT_ZONES_FILE, Zone, load_zones, require_zone
+from pipeline.sync import sync_zones
 from retrieval.index import Hit, KnowledgeIndex
+from store import db as store_db
 
 
 def _add_common(parser: argparse.ArgumentParser) -> None:
@@ -40,24 +42,30 @@ def _print_hits(hits: list[Hit], tag_zone: bool) -> None:
         print(f"    {hit.chunk.text[:160].replace(chr(10), ' ')}")
 
 
-def _cmd_index(zones: dict[str, Zone], base: Path, only: str | None) -> int:
-    if only is not None:
+def _cmd_index(zones: dict[str, Zone], base: Path, args: argparse.Namespace) -> int:
+    if args.zone is not None:
         try:
-            require_zone(zones, only)
+            require_zone(zones, args.zone)
         except ValueError as exc:
             print(f"配置错误: {exc}", file=sys.stderr)
             return 2
-        zones = {only: zones[only]}
-    index = KnowledgeIndex.from_zones(zones, str(base))
-    counts = index.count_by_zone()
-    total_docs = total_chunks = 0
-    for zone in zones.values():
-        docs, chunks = counts.get(zone.zone_id, (0, 0))
-        total_docs += docs
-        total_chunks += chunks
-        label = f"{zone.zone_id:<8}"
-        print(f"{label}{zone.name}: 文档 {docs} 篇，切块 {chunks} 个")
-    print(f"合计: 文档 {total_docs} 篇，切块 {total_chunks} 个")
+        zones = {args.zone: zones[args.zone]}
+
+    conn = store_db.connect(args.store)
+    try:
+        result = sync_zones(conn, zones, base, force=args.force)
+        total_docs = total_chunks = 0
+        for zone in zones.values():
+            docs, chunks = store_db.zone_stats(conn, zone.zone_id)
+            total_docs += docs
+            total_chunks += chunks
+            print(f"{zone.zone_id:<8}{zone.name}: 文档 {docs} 篇，切块 {chunks} 个")
+        print(f"合计: 文档 {total_docs} 篇，切块 {total_chunks} 个")
+        print(f"增量: {result.summary()}")
+        if result.missing_dirs:
+            print("缺目录（未扫描）: " + "；".join(result.missing_dirs), file=sys.stderr)
+    finally:
+        conn.close()
     return 0
 
 
@@ -107,8 +115,10 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("-k", type=int, default=5, help="返回条数")
     _add_common(ask)
 
-    index = sub.add_parser("index", help="按分区统计文档与切块")
-    index.add_argument("--zone", help="只统计该分区")
+    index = sub.add_parser("index", help="增量建索引（落 SQLite）并按分区统计")
+    index.add_argument("--zone", help="只索引该分区")
+    index.add_argument("--store", default=str(store_db.DEFAULT_DB), help="索引库路径")
+    index.add_argument("--force", action="store_true", help="忽略 hash，全部重新解析")
     _add_common(index)
 
     live = sub.add_parser("serve", help="起本地页面（分区检索）")
@@ -128,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     zones, base = loaded
     if args.cmd == "index":
-        return _cmd_index(zones, base, args.zone)
+        return _cmd_index(zones, base, args)
     return _cmd_ask(zones, base, args)
 
 

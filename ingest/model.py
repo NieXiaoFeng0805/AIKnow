@@ -31,12 +31,13 @@ def source_type_for(path: Path | str) -> str:
     return NOTE if Path(path).suffix.lower() in _TEXT_SUFFIXES else DOCUMENT
 
 
-def doc_id_for(zone_id: str, path: Path | str, text: str) -> str:
-    """doc_id 含 zone_id：同一份文件放进不同分区是两份不同的文档。"""
+def doc_id_for(zone_id: str, path: Path | str) -> str:
+    """doc_id 只由 (zone_id, uri) 决定。
+
+    内容变化不换 id —— 否则增量重建会留下孤儿行；内容版本由 documents.hash 记录。
+    """
     h = hashlib.sha256()
     h.update(zone_id.encode("utf-8"))
     h.update(b"\0")
     h.update(str(path).encode("utf-8"))
-    h.update(b"\0")
-    h.update(text.encode("utf-8"))
     return h.hexdigest()[:16]
