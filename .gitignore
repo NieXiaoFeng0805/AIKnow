@@ -12,3 +12,6 @@ data/index/
 data/index.db
 *.db-wal
 *.db-shm
+kb/**/*.pdf
+kb/**/*.docx
+# 大二进制资料不入库，只保留目录占位

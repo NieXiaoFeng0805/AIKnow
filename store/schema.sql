@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS documents (
     hash        TEXT NOT NULL,                 -- 文件内容 sha256，用于增量
     fetched_at  TEXT NOT NULL,                 -- 抓取时间
     meta        TEXT NOT NULL DEFAULT '{}',    -- JSON：作者时间/解析后端/大小等
+    text        TEXT NOT NULL DEFAULT '',      -- 解析后的 Markdown（抽屉直接读，不再重解析 PDF）
     UNIQUE (zone_id, uri)
 );
 

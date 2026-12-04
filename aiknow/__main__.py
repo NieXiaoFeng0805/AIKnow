@@ -42,6 +42,25 @@ def _print_hits(hits: list[Hit], tag_zone: bool) -> None:
         print(f"    {hit.chunk.text[:160].replace(chr(10), ' ')}")
 
 
+def _resolve_store(config_path: str, store_arg: str | None) -> Path:
+    """索引库默认放配置文件同级的 data/index/index.db（换目录不会串库）。"""
+    if store_arg:
+        return Path(store_arg).expanduser()
+    return Path(config_path).resolve().parent / store_db.DEFAULT_DB
+
+
+def _open_index(zones: dict[str, Zone], config_path: str, store_arg: str | None) -> KnowledgeIndex:
+    """有索引库就读库（PDF 重解析太慢），否则退回扫描文件。"""
+    store_file = _resolve_store(config_path, store_arg)
+    if store_file.is_file():
+        conn = store_db.connect(store_file)
+        try:
+            return KnowledgeIndex.from_store(conn)
+        finally:
+            conn.close()
+    return KnowledgeIndex.from_zones(zones, str(store_file.parent))
+
+
 def _cmd_index(zones: dict[str, Zone], base: Path, args: argparse.Namespace) -> int:
     if args.zone is not None:
         try:
@@ -51,7 +70,7 @@ def _cmd_index(zones: dict[str, Zone], base: Path, args: argparse.Namespace) -> 
             return 2
         zones = {args.zone: zones[args.zone]}
 
-    conn = store_db.connect(args.store)
+    conn = store_db.connect(_resolve_store(args.config, args.store))
     try:
         result = sync_zones(conn, zones, base, force=args.force)
         total_docs = total_chunks = 0
@@ -84,7 +103,7 @@ def _cmd_ask(zones: dict[str, Zone], base: Path, args: argparse.Namespace) -> in
             print(f"配置错误: {exc}", file=sys.stderr)
             return 2
 
-    index = KnowledgeIndex.from_zones(zones, str(base))
+    index = _open_index(zones, args.config, args.store)
     try:
         hits = index.search(
             args.question,
@@ -113,15 +132,17 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("--zones", help="跨区检索，逗号分隔，例如 life,work")
     ask.add_argument("--since", help="只看该日期（YYYY-MM-DD）之后的文档")
     ask.add_argument("-k", type=int, default=5, help="返回条数")
+    ask.add_argument("--store", default=None, help="索引库路径（存在则直接读库）")
     _add_common(ask)
 
     index = sub.add_parser("index", help="增量建索引（落 SQLite）并按分区统计")
     index.add_argument("--zone", help="只索引该分区")
-    index.add_argument("--store", default=str(store_db.DEFAULT_DB), help="索引库路径")
+    index.add_argument("--store", default=None, help="索引库路径（默认 <配置目录>/data/index/index.db）")
     index.add_argument("--force", action="store_true", help="忽略 hash，全部重新解析")
     _add_common(index)
 
     live = sub.add_parser("serve", help="起本地页面（分区检索）")
+    live.add_argument("--store", default=None, help="索引库路径（存在则直接读库）")
     live.add_argument("--host", default="127.0.0.1", help="监听地址（默认只本机）")
     live.add_argument("--port", type=int, default=8000, help="端口（默认 8000）")
     live.add_argument("--open", action="store_true", help="启动后打开浏览器")
@@ -131,7 +152,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "serve":
         from aiknow.serve import serve
 
-        return serve(args.config, args.host, args.port, args.open)
+        store_path = _resolve_store(args.config, args.store)
+        return serve(args.config, args.host, args.port, args.open, store_path)
 
     loaded = _load(args.config)
     if loaded is None:

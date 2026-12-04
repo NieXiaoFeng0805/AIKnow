@@ -38,7 +38,15 @@ def connect(path: str | Path = DEFAULT_DB) -> sqlite3.Connection:
 
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    _migrate(conn)
     conn.commit()
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """老库补列：只做向后兼容的最小改动。"""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(documents)")}
+    if "text" not in cols:
+        conn.execute("ALTER TABLE documents ADD COLUMN text TEXT NOT NULL DEFAULT ''")
 
 
 @dataclass(frozen=True)
@@ -58,14 +66,15 @@ def write_document(
     meta = dict(doc.meta)
     conn.execute(
         """
-        INSERT INTO documents (id, zone_id, source_type, uri, title, hash, fetched_at, meta)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO documents (id, zone_id, source_type, uri, title, hash, fetched_at, meta, text)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             hash = excluded.hash,
             fetched_at = excluded.fetched_at,
             meta = excluded.meta,
-            source_type = excluded.source_type
+            source_type = excluded.source_type,
+            text = excluded.text
         """,
         (
             doc.doc_id,
@@ -76,6 +85,7 @@ def write_document(
             digest,
             now_iso(),
             json.dumps(meta, ensure_ascii=False),
+            doc.text,
         ),
     )
     conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc.doc_id,))

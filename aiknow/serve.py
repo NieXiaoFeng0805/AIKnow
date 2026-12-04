@@ -31,9 +31,15 @@ MAX_K = 50
 class KnowledgeApp:
     """页面背后的状态：分区注册表 + 文档 + 索引，reindex 时整体重建。"""
 
-    def __init__(self, config: str | Path = "zones.toml", base: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        config: str | Path = "zones.toml",
+        base: str | Path | None = None,
+        store: str | Path | None = None,
+    ) -> None:
         self.config = Path(config)
         self.base = Path(base) if base is not None else self.config.resolve().parent
+        self.store = Path(store) if store is not None else None
         self.zones = {}
         self.documents: dict[tuple[str, str], Document] = {}
         self.missing: list[str] = []
@@ -42,6 +48,19 @@ class KnowledgeApp:
 
     def reload(self) -> None:
         self.zones = load_zones(self.config)
+        if self.store is not None and self.store.is_file():
+            from store import db as store_db
+
+            conn = store_db.connect(self.store)
+            try:
+                self.index = KnowledgeIndex.from_store(conn)
+                self.documents = {
+                    (r["zone_id"], r["id"]): r for r in conn.execute("SELECT * FROM documents")
+                }
+            finally:
+                conn.close()
+            self.missing = []
+            return
         docs, missing = load_all_zones(self.zones, self.base)
         self.documents = {(d.zone_id, d.doc_id): d for d in docs}
         self.missing = missing
@@ -85,7 +104,11 @@ class KnowledgeApp:
                     "zone_name": self.zones[chunk.zone_id].name
                     if chunk.zone_id in self.zones
                     else chunk.zone_id,
-                    "title": (doc.title if doc else chunk.meta.get("title", "")),
+                    "title": (
+                        doc.title
+                        if isinstance(doc, Document)
+                        else (doc["title"] if doc is not None else chunk.meta.get("title", ""))
+                    ),
                     "source": chunk.meta.get("source", ""),
                     "heading_path": list(chunk.heading_path),
                     "text": chunk.text,
@@ -103,6 +126,14 @@ class KnowledgeApp:
         doc = self.documents.get((zone, doc_id))
         if doc is None:
             return None
+        if isinstance(doc, Document):
+            title, path, source_type = doc.title, doc.path, doc.source_type
+            meta = doc.meta
+            text = doc.text
+        else:
+            meta = json.loads(doc["meta"] or "{}")
+            title, path, source_type = doc["title"], doc["uri"], doc["source_type"]
+            text = doc["text"] or ""
         chunks = [
             {
                 "chunk_id": c.chunk_id,
@@ -119,12 +150,12 @@ class KnowledgeApp:
         return {
             "zone": zone,
             "doc_id": doc_id,
-            "title": doc.title,
-            "path": doc.path,
-            "source_type": doc.source_type,
-            "date": doc.meta.get("date", ""),
-            "backend": doc.meta.get("backend", ""),
-            "text": doc.text,
+            "title": title,
+            "path": path,
+            "source_type": source_type,
+            "date": meta.get("date", ""),
+            "backend": meta.get("backend", ""),
+            "text": text,
             "chunks": chunks,
         }
 
@@ -253,14 +284,17 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 8000,
     open_browser: bool = False,
+    store: str | Path | None = None,
 ) -> int:
-    app = KnowledgeApp(config)
+    app = KnowledgeApp(config, store=store)
     server = make_server(app, host, port)
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
     zones = app.zones_payload()
     total = sum(z["documents"] for z in zones)
+    source = f"索引库 {store}" if store and Path(store).is_file() else "实时扫描文件（无索引库）"
     print(f"AIKnow 页面: {url}")
+    print(f"数据来源: {source}")
     print(f"分区 {len(zones)} 个，文档 {total} 篇；Ctrl-C 停止")
     if app.missing:
         print("缺目录（未扫描）: " + "；".join(app.missing))
