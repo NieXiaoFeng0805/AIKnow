@@ -136,11 +136,57 @@ function renderZones() {
       state.zone = zone.id;
       renderZones();
       if (state.q) runSearch();
-      else renderPlaceholder();
+      else renderZoneDocs(zone.id);
     });
     box.appendChild(div);
   });
   renderStats();
+}
+
+async function renderZoneDocs(zoneId) {
+  const zone = state.zones.find(function (z) { return z.id === zoneId; });
+  const list = $('hits');
+  if (!zone) return;
+  if (!zone.documents) {
+    list.innerHTML = '';
+    $('resultCount').textContent = '0 篇';
+    $('resultCount').classList.remove('is-idle');
+    setStatus('当前分区：' + zone.name + ' · 空');
+    renderPlaceholder();
+    return;
+  }
+  try {
+    const docs = await api('/api/documents?zone=' + encodeURIComponent(zoneId));
+    $('empty').hidden = true;
+    list.innerHTML = '';
+    $('resultCount').textContent = docs.length + ' 篇';
+    $('resultCount').classList.remove('is-idle');
+    setStatus('当前分区：' + zone.name + ' · ' + docs.length + ' 篇，输入问题开始检索');
+    docs.forEach(function (doc, i) {
+      const card = document.createElement('article');
+      card.className = 'hit is-doc';
+      card.style.setProperty('--accent', accentOf(zoneId));
+      card.style.setProperty('--i', String(i));
+      card.innerHTML = '<div class="hit-head">'
+        + '<span class="hit-tile">文</span>'
+        + '<div class="hit-main">'
+        + '<div class="hit-title">' + esc(doc.title || '（无标题）') + '</div>'
+        + '<div class="hit-path" title="' + esc(doc.path) + '">' + esc(shortPath(doc.path)) + '</div>'
+        + '</div>'
+        + '<span class="hit-score">' + doc.chunks + '</span>'
+        + '</div>'
+        + '<div class="hit-foot">'
+        + '<span class="tag">' + esc(zone.name) + '</span>'
+        + '<span>' + esc(doc.date || '') + '</span>'
+        + '<span>' + esc(doc.backend || '') + '</span>'
+        + '<span>' + doc.chunks + ' 块</span>'
+        + '</div>';
+      card.addEventListener('click', function () { openDoc(doc.zone, doc.doc_id); });
+      list.appendChild(card);
+    });
+  } catch (err) {
+    setStatus(err.message, true);
+  }
 }
 
 function renderPlaceholder() {
@@ -286,9 +332,7 @@ async function loadZones() {
     state.zone = (withDocs || state.zones[0] || {}).id || null;
   }
   renderZones();
-  $('resultCount').textContent = '待检索';
-  $('resultCount').classList.add('is-idle');
-  renderPlaceholder();
+  await renderZoneDocs(state.zone);
 }
 
 async function reindex() {
@@ -297,9 +341,9 @@ async function reindex() {
     const data = await api('/api/reindex', { method: 'POST' });
     state.zones = data.zones;
     renderZones();
-    renderPlaceholder();
     setStatus('已索引 ' + data.documents + ' 篇 / ' + data.chunks + ' 块');
     if (state.q) runSearch();
+    else await renderZoneDocs(state.zone);
   } catch (err) {
     setStatus(err.message, true);
   }

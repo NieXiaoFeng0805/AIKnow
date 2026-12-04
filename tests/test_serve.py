@@ -133,3 +133,18 @@ def test_doc_api_404_for_missing(base_url: str):
     status, data = _get_json(base_url + "/api/doc?" + urlencode({"zone": "life", "doc_id": "nope"}))
     assert status == 404
     assert "找不到" in data["error"]
+
+
+def test_documents_api_lists_zone_documents(base_url: str):
+    status, docs = _get_json(base_url + "/api/documents?" + urlencode({"zone": "life"}))
+    assert status == 200
+    assert len(docs) == 1
+    assert docs[0]["title"] == "生活"  # 取一级标题，不是文件名
+    assert docs[0]["chunks"] == 1
+    assert docs[0]["path"].endswith("a.md")
+
+
+def test_documents_api_rejects_unknown_zone(base_url: str):
+    status, data = _get_json(base_url + "/api/documents?" + urlencode({"zone": "nope"}))
+    assert status == 400
+    assert "未知分区" in data["error"]

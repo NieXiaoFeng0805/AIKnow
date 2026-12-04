@@ -84,6 +84,36 @@ class KnowledgeApp:
             )
         return out
 
+    def documents_payload(self, zone: str) -> list[dict]:
+        """某个区里有哪些文档（点分区先看这个，而不是一片空白）。"""
+        counts: dict[str, int] = {}
+        for chunk in self.index.chunks:
+            if chunk.zone_id == zone:
+                counts[chunk.doc_id] = counts.get(chunk.doc_id, 0) + 1
+        out = []
+        for (zone_id, doc_id), doc in self.documents.items():
+            if zone_id != zone:
+                continue
+            if isinstance(doc, Document):
+                title, path, source_type, meta = doc.title, doc.path, doc.source_type, doc.meta
+            else:
+                meta = json.loads(doc["meta"] or "{}")
+                title, path, source_type = doc["title"], doc["uri"], doc["source_type"]
+            out.append(
+                {
+                    "doc_id": doc_id,
+                    "zone": zone_id,
+                    "title": title,
+                    "path": path,
+                    "source_type": source_type,
+                    "date": meta.get("date", ""),
+                    "backend": meta.get("backend", ""),
+                    "chunks": counts.get(doc_id, 0),
+                }
+            )
+        out.sort(key=lambda d: d["title"])
+        return out
+
     def search_payload(
         self,
         question: str,
@@ -198,6 +228,18 @@ def make_handler(app: KnowledgeApp) -> type[BaseHTTPRequestHandler]:
                 return
             if parsed.path == "/api/search":
                 self._handle_search(params)
+                return
+            if parsed.path == "/api/documents":
+                zone = (params.get("zone") or "").strip()
+                if not zone:
+                    self._fail("缺少 zone")
+                    return
+                try:
+                    require_zone(app.zones, zone)
+                except ValueError as exc:
+                    self._fail(str(exc))
+                    return
+                self._json(app.documents_payload(zone))
                 return
             if parsed.path == "/api/doc":
                 self._handle_doc(params)
